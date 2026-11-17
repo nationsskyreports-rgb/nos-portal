@@ -1115,12 +1115,6 @@ window.__recoveryMode = false;
 
       }).catch(err => console.warn('SW registration failed:', err));
 
-      navigator.serviceWorker.addEventListener('message', e => {
-        if (e.data && e.data.type === 'SW_UPDATED') {
-          window.location.reload();
-        }
-      });
-
       let refreshing = false;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (!refreshing) { refreshing = true; window.location.reload(); }
