@@ -108,6 +108,7 @@ body::after {
 }
 .form-input::placeholder { color: rgba(100,116,139,0.5); }
 .form-group { margin-bottom: 18px; }
+.form-hint { font-size: 11px; color: #64748b; margin-top: 6px; line-height: 1.5; }
 
 .btn {
   width: 100%; padding: 14px; border: none; border-radius: 12px;
@@ -202,7 +203,14 @@ body::after {
     <!-- STEP 1: Enter Email -->
     <div class="step active" id="step-email">
       <div class="card-title">Create Account</div>
-      <div class="card-sub">Enter your work email and we'll send you a confirmation link to set your password</div>
+      <div class="card-sub">Enter your full name and work email and we'll send you a confirmation link to set your password</div>
+
+      <div class="form-group">
+        <label class="form-label">Full Name</label>
+        <input type="text" id="name-input" class="form-input"
+          placeholder="First and last name" autocomplete="name">
+        <div class="form-hint">You'll use this name to log in. If you already have an account, you can leave it empty.</div>
+      </div>
 
       <div class="form-group">
         <label class="form-label">Work Email</label>
@@ -224,6 +232,9 @@ body::after {
       <div class="card-title">Check Your Email!</div>
       <div class="card-sub">We've sent a confirmation link to</div>
       <div class="email-box" id="sent-email-display"></div>
+      <div class="card-sub" id="login-name-note" style="display:none;margin-bottom:16px;">
+        Log in with the name <strong id="login-name-display" style="color:#5eead4;"></strong>
+      </div>
       <div class="card-sub" style="margin-bottom:0;">
         Click the link in your email to set your password and activate your account.<br><br>
         <span style="color:#f59e0b;"><i class="fas fa-clock"></i> Link expires in 1 hour</span>
@@ -247,13 +258,13 @@ body::after {
 var SB_URL = 'https://xzxdaupwwwdcwfnqweub.supabase.co';
 var SB_KEY = 'sb_publishable_o6WgAntCWj8sD9jBhQQ0Tw_FA3GngrR';
 
-function requestSetPasswordEmail(email) {
+function requestSetPasswordEmail(email, name) {
   // The link in the email opens Set-password.html on the domain the agent is using now
   var base = window.location.origin + window.location.pathname.replace(/[^/]*$/, '');
   return fetch(SB_URL + '/functions/v1/agent-account', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'apikey': SB_KEY },
-    body: JSON.stringify({ email: email, redirectTo: base })
+    body: JSON.stringify({ email: email, name: name, redirectTo: base })
   }).then(function(r){ return r.json(); });
 }
 
@@ -266,6 +277,7 @@ function showAlert(type, msg) {
 
 function sendConfirmation() {
   var email = document.getElementById('email-input').value.trim();
+  var name  = document.getElementById('name-input').value.trim().replace(/\s+/g, ' ');
   var btn   = document.getElementById('send-btn');
   if (!email) { showAlert('error','Please enter your work email'); return; }
   if (!email.toLowerCase().endsWith('@nationsofsky.com')) {
@@ -273,11 +285,17 @@ function sendConfirmation() {
   }
   btn.disabled = true;
   btn.innerHTML = '<i class="fas fa-spinner spinner"></i> Sending...';
-  requestSetPasswordEmail(email).then(function(res) {
+  requestSetPasswordEmail(email, name).then(function(res) {
     btn.disabled = false;
     btn.innerHTML = '<i class="fas fa-paper-plane"></i> Send Confirmation Link';
     if (res.status === 'success') {
       document.getElementById('sent-email-display').innerText = email;
+      if (res.name) {
+        document.getElementById('login-name-display').innerText = res.name;
+        document.getElementById('login-name-note').style.display = 'block';
+      } else {
+        document.getElementById('login-name-note').style.display = 'none';
+      }
       document.getElementById('step-email').classList.remove('active');
       document.getElementById('step-sent').classList.add('active');
     } else {
@@ -296,6 +314,10 @@ function goBack() {
   document.getElementById('alert-error').style.display   = 'none';
   document.getElementById('alert-success').style.display = 'none';
 }
+
+document.getElementById('name-input').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') document.getElementById('email-input').focus();
+});
 
 document.getElementById('email-input').addEventListener('keydown', function(e) {
   if (e.key === 'Enter') sendConfirmation();
