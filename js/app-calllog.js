@@ -948,7 +948,9 @@ function submitCallLogForm() {
       resetCallForm();
       showToast('✅', `${label} Logged!`, cname ? cname + ' — ' + mobile : reason, 'success', 5000);
     } else {
-      showFormErr('Something went wrong. Please try again.');
+      let dbReason = '';
+      try { const err = await res.json(); dbReason = err.message || err.hint || ''; } catch(e) { /* no details */ }
+      showFormErr('Something went wrong. Please try again.' + (dbReason ? ' (' + dbReason + ')' : ''));
     }
   })
   .catch(() => {
