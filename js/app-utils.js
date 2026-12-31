@@ -131,6 +131,7 @@ document.addEventListener('visibilitychange', async () => {
 
 // شاشة اللوجين ترجع بسلاسة من غير ريلود
 function _showLoginScreen() {
+  window.NosGames?.close();
   const dash  = document.getElementById('screen-dashboard');
   const login = document.getElementById('screen-login');
   const pre   = document.getElementById('app-preloader');

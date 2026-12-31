@@ -1,0 +1,81 @@
+/* games.css — Team games tab. Uses the portal theme variables (dark and light). */
+.games-wrap { max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+.games-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px; color: var(--text); display: flex; flex-direction: column; gap: 10px; }
+.games-card-title { font-family: 'Syne', sans-serif; font-size: 14px; font-weight: 800; }
+.games-muted { font-size: 13px; color: var(--muted); }
+.games-error { font-size: 13px; font-weight: 600; color: var(--danger); }
+.games-status { text-align: center; font-size: 15px; font-weight: 700; color: var(--text); padding: 4px 0; }
+.games-winner { font-family: 'Syne', sans-serif; font-size: 22px; color: var(--primary); }
+.games-btn { justify-content: center; }
+.games-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.games-btn-main { background: var(--primary-gradient); border-color: transparent; color: #0f172a; font-weight: 800; padding: 12px 18px; }
+.games-btn-main:hover { background: var(--primary-gradient); }
+
+.games-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.games-pick { align-items: center; text-align: center; cursor: pointer; font-family: inherit; }
+.games-pick:hover:not(:disabled) { border-color: var(--primary); }
+.games-pick:disabled { opacity: 0.45; cursor: wait; }
+.games-pick i { font-size: 26px; color: var(--primary); }
+.games-pick b { font-size: 15px; }
+.games-pick span { font-size: 12px; color: var(--muted); }
+
+.games-room { flex-direction: row; align-items: center; }
+.games-room > i { font-size: 20px; color: var(--primary); }
+.games-room > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.games-room span, .games-head span { font-size: 12px; color: var(--muted); }
+.games-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; color: var(--text); }
+.games-head > div { display: flex; flex-direction: column; min-width: 0; }
+.games-head b { font-family: 'Syne', sans-serif; font-size: 18px; }
+
+.games-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.games-chip { padding: 5px 10px; border-radius: 999px; background: var(--surface2); border: 1px solid var(--border); font-size: 12px; font-weight: 600; }
+.games-score { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.games-score:last-child { border-bottom: none; }
+.games-score.is-me { color: var(--primary); font-weight: 700; }
+
+.games-question-row { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+.games-question-text { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 13px; overflow-wrap: anywhere; }
+.games-question-text span { color: var(--success); font-size: 12px; }
+.games-option-row { display: flex; align-items: center; gap: 10px; }
+.games-option-row input[type="radio"] { width: 20px; height: 20px; flex: 0 0 auto; accent-color: var(--primary); }
+.games-question { font-size: 17px; font-weight: 700; overflow-wrap: anywhere; }
+.games-answers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.games-answer { min-height: 64px; padding: 12px; border-radius: 12px; border: 1.5px solid var(--border); background: var(--surface2); color: var(--text); font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; overflow-wrap: anywhere; }
+.games-answer:hover:not(:disabled) { border-color: var(--primary); }
+.games-answer:disabled { cursor: default; }
+.games-answer.is-picked { border-color: var(--primary); background: rgba(212,175,55,0.14); }
+.games-answer.is-correct { border-color: var(--success); background: rgba(5,150,105,0.2); }
+.games-answer.is-wrong { border-color: var(--danger); background: rgba(239,68,68,0.16); }
+
+.games-versus { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.games-player { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 0; padding: 10px; border-radius: 12px; border: 1.5px solid var(--border); background: var(--surface); color: var(--text); font-size: 13px; font-weight: 700; }
+.games-player span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.games-player.is-turn { border-color: var(--primary); }
+.games-player i { font-style: normal; font-weight: 800; flex: 0 0 auto; }
+.games-player.p0 i { color: var(--primary); }
+.games-player.p1 i { color: var(--solotec-teal); }
+.games-board { display: grid; gap: 8px; width: 100%; margin: 0 auto; }
+.games-board-xo { max-width: 320px; }
+.games-board-c4 { max-width: 420px; gap: 6px; padding: 8px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border); }
+.games-cell { aspect-ratio: 1; min-width: 0; padding: 0; border: 1.5px solid var(--border); background: var(--surface2); color: var(--text); cursor: pointer; font-family: 'Syne', sans-serif; }
+.games-cell:disabled { cursor: default; }
+.games-board-xo .games-cell { border-radius: 14px; font-size: 40px; font-weight: 800; }
+.games-board-xo .games-cell.p0 { color: var(--primary); }
+.games-board-xo .games-cell.p1 { color: var(--solotec-teal); }
+.games-board-c4 .games-cell { border-radius: 50%; }
+.games-board-c4 .games-cell.p0 { background: var(--primary); }
+.games-board-c4 .games-cell.p1 { background: var(--solotec-teal); }
+.games-cell.is-win { box-shadow: 0 0 0 3px var(--text); }
+.games-player i:empty { width: 14px; height: 14px; border-radius: 50%; }
+.games-player.p0 i:empty { background: var(--primary); }
+.games-player.p1 i:empty { background: var(--solotec-teal); }
+html.light .games-board-xo .games-cell.p1, html.light .games-player.p1 i { color: #0f9d6e; }
+
+@media (max-width: 420px) {
+  .games-answers { grid-template-columns: 1fr; }
+}
+
+/* One more button in the bottom bar: trim side padding so nine fit on a narrow phone. */
+@media (max-width: 420px) {
+  .bottom-nav-btn { padding-left: 1px; padding-right: 1px; }
+}

@@ -29,6 +29,7 @@ window.__recoveryMode = false;
 <link rel="stylesheet" href="css/styles.css">
 <link rel="stylesheet" href="css/nos_fixes.css">
 <link rel="stylesheet" href="css/solotec-login.css">
+<link rel="stylesheet" href="css/games.css">
 <style>@keyframes pulse{0%,100%{opacity:1}50%{opacity:.6}}</style>
 </head>
 <body>
@@ -180,6 +181,7 @@ window.__recoveryMode = false;
       <button class="tab-btn" onclick="switchTab('tab-mylog',this,6)"><i class="fas fa-phone-alt"></i> My Call Log</button>
       <button class="tab-btn" onclick="switchTab('tab-wascripts',this,7)"><i class="fab fa-whatsapp"></i> WA Scripts</button>
       <button class="tab-btn" onclick="switchTab('tab-emailscripts',this,8)"><i class="fas fa-envelope-open-text"></i> Email Scripts</button>
+      <button class="tab-btn" onclick="switchTab('tab-games',this,8)"><i class="fas fa-gamepad"></i> Games</button>
     </div>
 
     <div class="notif-bar notif-break hidden" id="break-notif">
@@ -952,6 +954,8 @@ window.__recoveryMode = false;
       <iframe src="email-scripts.html" style="width:100%;height:100%;border:none;display:block;" title="Email Scripts"></iframe>
     </div>
 
+    <div class="tab-content" id="tab-games"></div>
+
     <!-- Bottom Nav (Mobile) -->
     <div class="bottom-nav" id="bottom-nav">
       <button class="bottom-nav-btn active" onclick="switchTab('tab-dashboard',null,0)"><i class="fas fa-tachometer-alt"></i>Dashboard</button>
@@ -962,6 +966,7 @@ window.__recoveryMode = false;
       <button class="bottom-nav-btn" onclick="switchTab('tab-sch-table',null,5)"><i class="fas fa-table"></i>SCH</button>
       <button class="bottom-nav-btn" onclick="switchTab('tab-mylog',null,6)"><i class="fas fa-phone-alt"></i>My Log</button>
       <button class="bottom-nav-btn" onclick="switchTab('tab-wascripts',null,7)"><i class="fab fa-whatsapp"></i>WA Scripts</button>
+      <button class="bottom-nav-btn" onclick="switchTab('tab-games',null,8)"><i class="fas fa-gamepad"></i>Games</button>
     </div>
 
   </div>
@@ -1051,6 +1056,11 @@ window.__recoveryMode = false;
 <script src="js/app-sch-table.js"></script>
 <script src="js/offline-calllog.js?v=3"></script>
 <script src="js/app-enhancements.js?v=20260913c"></script>
+<script src="js/games/dom.js"></script>
+<script src="js/games/room.js"></script>
+<script src="js/games/quiz.js"></script>
+<script src="js/games/board.js"></script>
+<script src="js/games/games.js"></script>
 <script>
   
     function showUpdateToast() {

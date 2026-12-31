@@ -363,6 +363,7 @@ async function sendResetEmail() {
 
 function logout() {
   logoutToast();
+  window.NosGames?.close();
   sbClient.auth.signOut({ scope: 'local' });
   document.getElementById('side-menu').style.display         = 'none';
   document.getElementById('side-menu-overlay').style.display = 'none';
@@ -1010,6 +1011,7 @@ function switchTab(id, btn, idx) {
   if (id === 'tab-schedule')  loadAgentSchedule();
   if (id === 'tab-sch-table') initSchTab();
   if (id === 'tab-mylog')     loadMyCallLog(); 
+  if (id === 'tab-games')     window.NosGames?.open();
   if (btn) btn.classList.add('active');
   const bnBtns = document.querySelectorAll('.bottom-nav-btn');
   if (bnBtns[idx]) bnBtns[idx].classList.add('active');
