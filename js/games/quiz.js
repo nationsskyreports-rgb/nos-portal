@@ -9,6 +9,7 @@
   const emptyDraft = () => ({ text: '', options: ['', '', '', ''], correct: 0 });
   let draft = emptyDraft();
   let draftError = '';
+  let sourceNote = '';
   const myChoices = {};
 
   function loadQuestions() {
@@ -147,9 +148,35 @@
       ctx.render();
     }
 
+    // Replaces the last random set; typed and imported questions stay.
+    function pickRandom() {
+      const own = list.filter(q => !q.bank);
+      const picked = G.bank.random(10, list.map(q => q.text));
+      list.splice(0, list.length, ...own, ...picked);
+      saveQuestions(list);
+      sourceNote = `${picked.length} random questions ready.`;
+      ctx.render();
+    }
+
+    async function importFile(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const { questions, skipped } = G.bank.parse(await file.text());
+      list.push(...questions);
+      saveQuestions(list);
+      sourceNote = `${questions.length} questions imported.` +
+        (skipped ? ` ${skipped} skipped: each needs 2 to 4 answers and one marked with *.` : '');
+      ctx.render();
+    }
+
     return [
       h('div', { class: 'games-card' },
         h('div', { class: 'games-card-title' }, `Your questions (${list.length})`),
+        h('div', { class: 'games-sources' },
+          G.button('Get 10 random questions', pickRandom),
+          h('label', { class: 'action-btn games-btn' }, 'Import from a file',
+            h('input', { type: 'file', class: 'games-file', accept: '.txt,text/plain', onchange: importFile }))),
+        sourceNote ? h('div', { class: 'games-muted' }, sourceNote) : null,
         list.map((q, i) => h('div', { class: 'games-question-row' },
           h('div', { class: 'games-question-text' },
             h('b', { dir: 'auto' }, `${i + 1}. ${q.text}`),
