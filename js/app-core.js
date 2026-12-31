@@ -465,6 +465,7 @@ async function showDashboard(res) {
   try { sessionStorage.setItem('ns-session', JSON.stringify({ name: res.name })); } catch(e) {}
   sessionAgent = res.name;
   window.currentUserRole = res.role || 'Agent';
+  window.NosGames?.start();
 
   document.getElementById('screen-login').style.display     = 'none';
   document.getElementById('screen-dashboard').style.display = 'block';

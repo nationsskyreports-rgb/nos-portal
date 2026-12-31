@@ -70,6 +70,7 @@
       render();
     },
     onPeople() {
+      G.notice.update(openRooms().filter(p => p.name !== me), onGamesTab());
       if (hosted) applyAsHost(me, { type: 'presence' });
       if (view && !isMine() && view.state && !room.people().some(p => p.room && p.room.id === view.id)) roomClosed();
       else render();
@@ -87,8 +88,12 @@
     }
   };
 
+  // Rooms other people are hosting right now.
+  const openRooms = () => room.people().filter(p => p.room && p.key !== room.tabId && G.types[p.room.type]);
+  const onGamesTab = () => !!root()?.classList.contains('active');
+
   function lobby() {
-    const open = room.people().filter(p => p.room && p.key !== room.tabId && G.types[p.room.type]);
+    const open = openRooms();
     return [
       notice ? h('div', { class: 'games-status' }, notice) : null,
       h('div', { class: 'section-label' }, 'Open rooms'),
@@ -150,13 +155,19 @@
     }
   }
 
-  G.open = function open() {
+  // Called once the dashboard is up, so room notices reach people on any tab.
+  G.start = function start() {
     if (!sessionAgent) return;
     me = sessionAgent;
     if (!room.connected) {
       room.announce({ name: me, room: null });
       room.connect(handlers);
     }
+  };
+
+  G.open = function open() {
+    G.start();
+    G.notice.dismissAll();
     render();
   };
 
@@ -164,6 +175,7 @@
     if (hosted) room.send({ kind: 'closed', id: hosted.id });
     else if (view) send({ type: 'bye' });
     room.disconnect();
+    G.notice.reset();
     me = hosted = view = null;
     notice = '';
     const container = root();
