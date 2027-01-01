@@ -204,10 +204,17 @@
 
       if (!reminders || !reminders.length) {
         // Hide banner if no reminders
-        const existing = document.getElementById('reminder-alert-banner');
-        if (existing) existing.classList.remove('visible');
+        hideReminderBanner();
         return;
       }
+
+      // The agent closed the banner: stay hidden until the pending list changes
+      const signature = reminders.map(r => r.id).join(',');
+      if (sessionStorage.getItem('nos_reminder_banner_dismissed') === signature) {
+        hideReminderBanner();
+        return;
+      }
+      _bannerSignature = signature;
 
       // Count overdue vs today
       const overdue = reminders.filter(r => r.reminder_date < today).length;
@@ -218,6 +225,22 @@
       // Silent fail
     }
   }
+
+  let _bannerSignature = '';
+
+  function hideReminderBanner() {
+    const banner = document.getElementById('reminder-alert-banner');
+    if (banner) {
+      banner.style.transform = 'translateX(400px)';
+      banner.dataset.shown = '0';
+    }
+    if (typeof window.positionReminderBadge === 'function') window.positionReminderBadge();
+  }
+
+  window._dismissReminderBanner = function () {
+    if (_bannerSignature) sessionStorage.setItem('nos_reminder_banner_dismissed', _bannerSignature);
+    hideReminderBanner();
+  };
 
   function showReminderBanner(total, overdue, todayCount, firstReminder) {
     let banner = document.getElementById('reminder-alert-banner');
@@ -262,30 +285,28 @@
         <strong>${total} pending reminder${total > 1 ? 's' : ''}</strong> (${parts})<br>Next: <strong>${name}</strong>
       </span>
       <button onclick="window._goToReminders()" style="background:rgba(0,0,0,0.12);border:none;border-radius:8px;padding:6px 12px;color:#0f172a;cursor:pointer;font-size:11px;font-weight:800;font-family:inherit;white-space:nowrap;">View</button>
-      <button onclick="this.parentElement.style.transform='translateX(400px)';" style="background:rgba(0,0,0,0.1);border:none;border-radius:8px;width:26px;height:26px;color:#0f172a;cursor:pointer;font-size:13px;flex-shrink:0;">✕</button>
+      <button onclick="window._dismissReminderBanner()" style="background:rgba(0,0,0,0.1);border:none;border-radius:8px;width:26px;height:26px;color:#0f172a;cursor:pointer;font-size:13px;flex-shrink:0;">✕</button>
     `;
 
-    setTimeout(() => { banner.style.transform = 'translateX(0)'; }, 100);
+    setTimeout(() => {
+      banner.style.transform = 'translateX(0)';
+      banner.dataset.shown = '1';
+      if (typeof window.positionReminderBadge === 'function') window.positionReminderBadge();
+    }, 100);
   }
 
   window._goToReminders = function () {
     // Switch to Call Log tab and scroll to reminders section
-    const banner = document.getElementById('reminder-alert-banner');
-    if (banner) banner.classList.remove('visible');
+    window._dismissReminderBanner();
 
-    // Find and click the Call Log tab button
-    const tabBtns = document.querySelectorAll('.tab-btn');
-    tabBtns.forEach((btn, idx) => {
-      if (btn.textContent.includes('Call Log') && !btn.textContent.includes('My')) {
-        btn.click();
-      }
-    });
+    // Open the My Call Log tab, where the My Reminders list lives (same as the reminders badge)
+    if (typeof switchTab === 'function') switchTab('tab-mylog', null, 6);
 
-    // Open reminders filter if available
+    // Reload the reminders list and scroll to it
     setTimeout(() => {
-      if (typeof loadReminders === 'function') loadReminders();
-      const remList = document.querySelector('#reminders-section, [id*="reminder"]');
-      if (remList) remList.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (typeof loadMyReminders === 'function') loadMyReminders();
+      const remList = document.getElementById('reminders-list');
+      if (remList) remList.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }, 300);
   };
 

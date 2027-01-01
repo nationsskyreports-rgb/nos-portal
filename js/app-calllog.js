@@ -70,6 +70,12 @@ async function toggleLogStatus(id, table, newStatus, encodedData) {
     const body = { status: newStatus, closed_at: newStatus === 'closed' ? new Date().toISOString() : null };
     const res = await fetch(`${SB_URL_SCH}/rest/v1/${table}?id=eq.${id}`, { method: 'PATCH', headers, body: JSON.stringify(body) });
     if (!res.ok) throw new Error(await res.text());
+    if (newStatus === 'closed') {
+      // A closed log needs no follow-up: close its open reminders so they stop alerting
+      await closeOpenRemindersForLog(id, table);
+      if (typeof loadMyReminders === 'function') loadMyReminders();
+      refreshReminderAlerts();
+    }
     showToast(newStatus === 'open' ? '🟡' : '✅', newStatus === 'open' ? 'Reopened' : 'Marked Closed', '', 'success', 2500);
     const agent = document.getElementById('user-name')?.innerText?.trim();
     if (agent && typeof fetchMyCallLog === 'function') fetchMyCallLog(agent);
@@ -427,9 +433,28 @@ async function lookupCustomer(mobile) {
   } catch(e) { /* silent */ }
 }
 
+/* ─── CLOSE OPEN FOLLOW-UPS OF A LOG ─── */
+// Marks every open reminder linked to this log as done (used when the log is closed
+// or when a new follow-up replaces the old one). Returns true when the request succeeded.
+async function closeOpenRemindersForLog(logId, sourceTable) {
+  if (!logId) return false;
+  try {
+    const headers = { 'apikey': SB_KEY_SCH, 'Authorization': `Bearer ${window._authToken || SB_KEY_SCH}`, 'Content-Type': 'application/json', 'Prefer': 'return=representation' };
+    let url = `${SB_URL_SCH}/rest/v1/call_reminders?call_log_id=eq.${encodeURIComponent(logId)}&is_done=eq.false`;
+    if (sourceTable) url += `&or=(source_table.eq.${encodeURIComponent(sourceTable)},source_table.is.null)`;
+    const res = await fetch(url, { method: 'PATCH', headers, body: JSON.stringify({ is_done: true }) });
+    if (!res.ok) return false;
+    const rows = await res.json().catch(() => []);
+    (rows || []).forEach(r => { if (typeof closeReminderNotification === 'function') closeReminderNotification(r.id); });
+    return true;
+  } catch(e) { console.warn('closeOpenRemindersForLog failed:', e); return false; }
+}
+
 /* ─── CREATE FOLLOW-UP LINKED TO A LOG ─── */
 async function createFollowupForLog(logId, sourceTable, customerName, customerMobile, date, time, note) {
   if (!logId || !date) return;
+  // A new follow-up replaces any open one for the same log, so the old one stops alerting
+  await closeOpenRemindersForLog(logId, sourceTable);
   const agent = document.getElementById('user-name')?.innerText?.trim() || '';
   try {
     const headers = { 'apikey': SB_KEY_SCH, 'Authorization': `Bearer ${window._authToken || SB_KEY_SCH}`, 'Content-Type': 'application/json', 'Prefer': 'return=minimal' };
@@ -449,6 +474,7 @@ async function createFollowupForLog(logId, sourceTable, customerName, customerMo
       })
     });
     if (typeof loadMyReminders === 'function') loadMyReminders();
+    if (typeof refreshReminderAlerts === 'function') refreshReminderAlerts();
   } catch(e) { console.warn('createFollowupForLog failed:', e); }
 }
 
@@ -582,6 +608,8 @@ async function saveReminder(customerName, customerMobile, callLogId) {
   if (!date) { showToast('⚠️', 'Error', 'Please select a date', 'warn', 3000); return; }
 
   try {
+    // A new reminder for a log replaces its open one, so the old one stops alerting
+    if (callLogId) await closeOpenRemindersForLog(callLogId, null);
     const headers = { 'apikey': SB_KEY_SCH, 'Authorization': `Bearer ${window._authToken || SB_KEY_SCH}`, 'Content-Type': 'application/json', 'Prefer': 'return=minimal' };
     const res = await fetch(`${SB_URL_SCH}/rest/v1/call_reminders`, {
       method: 'POST', headers,
@@ -602,6 +630,7 @@ async function saveReminder(customerName, customerMobile, callLogId) {
     document.getElementById('reminder-modal').remove();
     showToast('✅', 'Reminder Set!', `${customerName} — ${date}`, 'success', 4000);
     if (typeof loadMyReminders === 'function') loadMyReminders();
+    refreshReminderAlerts();
   } catch(e) {
     showToast('❌', 'Error', e.message, 'error', 5000);
   }
@@ -2014,6 +2043,12 @@ async function saveEditCallLog() {
     if (res.ok) {
       if (status === 'open' && fuDate) {
         createFollowupForLog(id, sourceTable, cname, mobile, fuDate, fuTime, fuNote);
+      } else if (status === 'closed') {
+        // A closed log needs no follow-up: close its open reminders so they stop alerting
+        closeOpenRemindersForLog(id, sourceTable).then(() => {
+          if (typeof loadMyReminders === 'function') loadMyReminders();
+          refreshReminderAlerts();
+        });
       }
       document.getElementById('edit-call-modal').remove();
       if (window.showToast) showToast('✅', 'Updated!', 'Log updated successfully.', 'success', 3000);
@@ -2162,7 +2197,7 @@ function updateReminderBadge(count) {
     // Create a floating badge at top-right
     badge = document.createElement('div');
     badge.id = 'reminder-badge';
-    badge.style.cssText = 'position:fixed;bottom:20px;right:20px;z-index:9990;cursor:pointer;';
+    badge.style.cssText = 'position:fixed;bottom:20px;right:20px;z-index:9990;cursor:pointer;transition:bottom 0.3s ease;';
     badge.onclick = () => { switchTab('tab-mylog', null, 6); };
     document.body.appendChild(badge);
   }
@@ -2176,6 +2211,16 @@ function updateReminderBadge(count) {
   } else {
     badge.style.display = 'none';
   }
+  positionReminderBadge();
+}
+
+// Keep the badge above the orange reminder banner when both are on screen
+function positionReminderBadge() {
+  const badge  = document.getElementById('reminder-badge');
+  if (!badge) return;
+  const banner = document.getElementById('reminder-alert-banner');
+  const bannerShown = banner && banner.dataset.shown === '1';
+  badge.style.bottom = bannerShown ? ((banner.offsetHeight || 70) + 32) + 'px' : '20px';
 }
 
 // Start auto-check when page loads
