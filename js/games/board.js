@@ -23,6 +23,11 @@
     return null;
   }
 
+  // A game with moves on the board and no result yet.
+  const inProgress = s => s.winner === null && s.cells.some(cell => cell !== null);
+  // Someone in a seat has gone offline.
+  const someoneAway = (s, online) => s.seats.some(name => name && !online.includes(name));
+
   function boardGame({ title, hint, icon, kind, w, rows, need, gravity, marks }) {
     function reset(s) {
       s.cells = Array(w * rows).fill(null);
@@ -32,7 +37,8 @@
     }
 
     function create(host) {
-      const state = { host, seats: [host, null], starter: 0 };
+      // chosen: the owner picked the players, so seats are no longer first come.
+      const state = { host, seats: [host, null], starter: 0, chosen: false };
       reset(state);
       return { state, secret: null };
     }
@@ -44,18 +50,35 @@
           return true;
         case 'presence':
           return true;
-        case 'bye':
-          if (s.seats[1] !== from) return false;
-          s.seats[1] = null;
+        case 'bye': {
+          const seat = s.seats.indexOf(from);
+          if (seat < 0 || from === s.host) return false;
+          s.seats[seat] = null;
           reset(s);
           return true;
+        }
         case 'sit':
-          if (from === s.host || (s.seats[1] && online.includes(s.seats[1]))) return false;
+          if (s.chosen || s.seats.includes(from) || from === s.host) return false;
+          if (s.seats[1] && online.includes(s.seats[1])) return false;
           s.seats[1] = from;
           reset(s);
           return true;
+        case 'pick': {
+          if (from !== s.host || (inProgress(s) && !someoneAway(s, online))) return false;
+          const seat = s.seats.indexOf(action.name);
+          if (seat >= 0) {
+            s.seats[seat] = null;
+          } else {
+            const free = s.seats.indexOf(null);
+            if (free < 0) return false;
+            s.seats[free] = action.name;
+          }
+          s.chosen = true;
+          reset(s);
+          return true;
+        }
         case 'move': {
-          if (s.winner !== null || !s.seats[1] || s.seats[s.turn] !== from) return false;
+          if (s.winner !== null || !s.seats[0] || !s.seats[1] || s.seats[s.turn] !== from) return false;
           let index = action.cell;
           if (!Number.isInteger(index) || index < 0) return false;
           if (gravity) {
@@ -87,13 +110,14 @@
     function render(ctx) {
       const { state: s, me, isHost, online } = ctx;
       const seat = s.seats.indexOf(me);
-      const full = !!s.seats[1];
-      const away = full && !online.includes(s.seats[1]);
+      const full = !!(s.seats[0] && s.seats[1]);
+      const away = someoneAway(s, online);
       const myTurn = full && s.winner === null && seat === s.turn;
 
       let status;
-      if (!full) status = isHost ? 'Waiting for a teammate to sit down...' : 'A seat is free.';
-      else if (away) status = `${s.seats[1]} left the game.`;
+      if (away) status = `${s.seats.find(name => name && !online.includes(name))} left the game.`;
+      else if (!full && s.chosen) status = isHost ? 'Pick two players.' : 'Waiting for the host to pick players.';
+      else if (!full) status = isHost ? 'Waiting for a teammate to sit down...' : 'A seat is free.';
       else if (s.winner === 'draw') status = 'Draw.';
       else if (s.winner !== null) status = s.winner === seat ? 'You win!' : `${s.seats[s.winner]} wins!`;
       else if (myTurn) status = 'Your turn';
@@ -113,14 +137,22 @@
             h('i', null, marks[n] || ''),
             h('span', { dir: 'auto' }, s.seats[n] || 'Empty seat')))),
         h('div', { class: 'games-status', dir: 'auto' }, status),
-        (!full || away) && !isHost
+        isHost && (!inProgress(s) || away)
+          ? G.picker({
+              hint: 'Pick two players. Everyone else watches.',
+              names: Array.from(new Set(online.concat(s.seats.filter(Boolean)))).sort(),
+              me, selected: s.seats.filter(Boolean), full,
+              onToggle: name => ctx.send({ type: 'pick', name })
+            })
+          : null,
+        (!full || away) && !isHost && !s.chosen && seat < 0
           ? G.button(`Play against ${s.host}`, () => ctx.send({ type: 'sit' }), { class: 'action-btn games-btn games-btn-main' })
           : null,
         h('div', { class: 'games-board games-board-' + kind, style: `grid-template-columns:repeat(${w},1fr)` }, cells),
         s.winner !== null && seat >= 0
           ? G.button('Play again', () => ctx.send({ type: 'again' }), { class: 'action-btn games-btn games-btn-main' })
           : null,
-        seat < 0 && full && !away ? h('div', { class: 'games-muted' }, 'You are watching.') : null
+        seat < 0 && (full || s.chosen) ? h('div', { class: 'games-muted' }, 'You are watching.') : null
       ];
     }
 

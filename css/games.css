@@ -81,3 +81,8 @@ html.light .games-board-xo .games-cell.p1, html.light .games-player.p1 i { color
 @media (max-width: 420px) {
   .bottom-nav-btn { padding-left: 1px; padding-right: 1px; }
 }
+
+/* Player picker */
+.games-pickable { color: var(--text); font-family: inherit; cursor: pointer; padding: 8px 12px; }
+.games-pickable.is-on { border-color: var(--primary); background: rgba(212,175,55,0.18); font-weight: 800; }
+.games-pickable:disabled { opacity: 0.45; cursor: not-allowed; }

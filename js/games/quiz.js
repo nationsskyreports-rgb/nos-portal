@@ -19,6 +19,9 @@
     try { localStorage.setItem(STORE, JSON.stringify(list)); } catch (e) {}
   }
 
+  // Nobody picked means everyone who joins plays.
+  const canPlay = (s, name) => !s.picked.length || s.picked.includes(name);
+
   /* ── Rules (run on the host only) ── */
   function showQuestion(room, index) {
     const s = room.state;
@@ -43,7 +46,7 @@
   function revealIfAllAnswered(room, online) {
     const s = room.state;
     if (s.phase !== 'question') return false;
-    const playing = s.players.filter(name => online.includes(name));
+    const playing = s.players.filter(name => online.includes(name) && canPlay(s, name));
     if (!playing.length || !playing.every(name => s.answered.includes(name))) return false;
     reveal(room);
     return true;
@@ -53,7 +56,7 @@
     return {
       state: {
         host, phase: 'lobby', round: 0, index: 0, total: 0, question: null,
-        players: [], answered: [], correct: null, fastest: null, scores: {}
+        players: [], picked: [], answered: [], correct: null, fastest: null, scores: {}
       },
       secret: { questions: loadQuestions(), fastest: null }
     };
@@ -74,6 +77,12 @@
         return true;
       case 'presence':
         return revealIfAllAnswered(room, online);
+      case 'pick':
+        if (!isHost || s.phase !== 'lobby' || action.name === s.host) return false;
+        s.picked = s.picked.includes(action.name)
+          ? s.picked.filter(name => name !== action.name)
+          : s.picked.concat(action.name);
+        return true;
       case 'start':
         if (!isHost || s.phase !== 'lobby' || !room.secret.questions.length) return false;
         s.total = room.secret.questions.length;
@@ -81,7 +90,7 @@
         return true;
       case 'answer':
         if (isHost || s.phase !== 'question' || action.index !== s.index) return false;
-        if (!s.players.includes(from) || s.answered.includes(from)) return false;
+        if (!s.players.includes(from) || !canPlay(s, from) || s.answered.includes(from)) return false;
         s.answered.push(from);
         if (action.choice === room.secret.questions[s.index].correct && !room.secret.fastest) {
           room.secret.fastest = from;
@@ -110,7 +119,7 @@
 
   /* ── Views ── */
   function scoreboard(s, me) {
-    const rows = Object.entries(s.scores).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    const rows = Object.entries(s.scores).filter(([name]) => canPlay(s, name)).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
     if (!rows.length) return null;
     return h('div', { class: 'games-card' },
       h('div', { class: 'games-card-title' }, 'Scores'),
@@ -120,10 +129,11 @@
   }
 
   function joined(s) {
+    const players = s.players.filter(name => canPlay(s, name));
     return h('div', { class: 'games-card' },
-      h('div', { class: 'games-card-title' }, `Players joined (${s.players.length})`),
-      s.players.length
-        ? h('div', { class: 'games-chips' }, s.players.map(name => h('span', { class: 'games-chip', dir: 'auto' }, name)))
+      h('div', { class: 'games-card-title' }, `Players joined (${players.length})`),
+      players.length
+        ? h('div', { class: 'games-chips' }, players.map(name => h('span', { class: 'games-chip', dir: 'auto' }, name)))
         : h('div', { class: 'games-muted' }, 'Waiting for teammates to join...'));
   }
 
@@ -210,6 +220,7 @@
     const mine = myChoices[key];
     const answered = s.answered.includes(me) || mine !== undefined;
     const open = s.phase === 'question';
+    const watching = !isHost && !canPlay(s, me);
     const hostCorrect = isHost ? ctx.room.secret.questions[s.index].correct : null;
 
     const options = s.question.options.map((text, i) => {
@@ -219,7 +230,7 @@
       if (!open && mine === i && s.correct !== i) cls += ' is-wrong';
       if (open && hostCorrect === i) cls += ' is-correct';
       return h('button', {
-        type: 'button', class: cls, dir: 'auto', disabled: isHost || !open || answered,
+        type: 'button', class: cls, dir: 'auto', disabled: isHost || watching || !open || answered,
         onclick: () => { myChoices[key] = i; ctx.send({ type: 'answer', index: s.index, choice: i }); ctx.render(); }
       }, text);
     });
@@ -228,7 +239,8 @@
     if (open) {
       footer = [
         h('div', { class: 'games-status' }, isHost
-          ? `${s.answered.length} of ${s.players.length} answered`
+          ? `${s.answered.length} of ${s.players.filter(name => canPlay(s, name)).length} answered`
+          : watching ? 'You are watching.'
           : (answered ? 'Answer sent. Waiting for the others...' : 'Fastest correct answer wins the point.')),
         isHost ? G.button('Show answer', () => ctx.send({ type: 'reveal' }), { class: 'action-btn games-btn games-btn-main' }) : null
       ];
@@ -252,8 +264,9 @@
 
   function endView(ctx) {
     const { state: s, me, isHost } = ctx;
-    const best = Math.max(0, ...Object.values(s.scores));
-    const winners = best ? Object.keys(s.scores).filter(name => s.scores[name] === best) : [];
+    const names = Object.keys(s.scores).filter(name => canPlay(s, name));
+    const best = Math.max(0, ...names.map(name => s.scores[name]));
+    const winners = best ? names.filter(name => s.scores[name] === best) : [];
     return [
       h('div', { class: 'games-status games-winner', dir: 'auto' },
         winners.length ? `${winners.length > 1 ? 'Winners' : 'Winner'}: ${winners.join(', ')}` : 'No points this time.'),
@@ -266,9 +279,24 @@
     const s = ctx.state;
     if (s.phase === 'question' || s.phase === 'reveal') return questionView(ctx);
     if (s.phase === 'end') return endView(ctx);
-    return ctx.isHost
-      ? [joined(s), editor(ctx)]
-      : [h('div', { class: 'games-status' }, 'You are in. Waiting for the host to start...'), joined(s)];
+    if (!ctx.isHost) {
+      return [
+        h('div', { class: 'games-status' }, canPlay(s, ctx.me)
+          ? 'You are in. Waiting for the host to start...'
+          : 'You are watching. Waiting for the host to start...'),
+        joined(s)
+      ];
+    }
+    // Picked people stay listed even if they drop offline, so they can be removed.
+    const names = Array.from(new Set(ctx.online.concat(s.picked))).filter(name => name !== s.host).sort();
+    return [
+      G.picker({
+        hint: 'Nobody picked: everyone who joins plays.', names, me: ctx.me, selected: s.picked,
+        onToggle: name => ctx.send({ type: 'pick', name })
+      }),
+      joined(s),
+      editor(ctx)
+    ];
   }
 
   G.types.quiz = { title: 'Live Quiz', hint: 'You write the questions, the team races to answer.', icon: 'fa-bolt', create, apply, render };
