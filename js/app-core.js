@@ -753,6 +753,12 @@ async function loadKPIData(agentName) {
 }
 
 /* ─── 12. KPI FILTER ─── */
+(function fillYearFilter() {
+  const el = document.getElementById('yearFilter');
+  if (!el) return;
+  for (let y = new Date().getFullYear(); y >= 2025; y--) el.add(new Option(y, y));
+})();
+
 async function changeMonthData() {
   const selectedMonth = document.getElementById('monthFilter').value;
   const agentName     = document.getElementById('user-name').innerText.trim();
@@ -762,8 +768,13 @@ async function changeMonthData() {
     selectedMonth === 'CURRENT' ? 'Annual Left' : 'Annual Used';
 
   try {
-    const now  = new Date();
-    const year = now.getFullYear();
+    const now    = new Date();
+    const yearEl = document.getElementById('yearFilter');
+    const isLive = selectedMonth === 'CURRENT';
+    // Live (MTD) is always this year; a picked month can belong to an earlier one
+    yearEl.disabled = isLive;
+    if (isLive) yearEl.value = String(now.getFullYear());
+    const year = Number(yearEl.value);
 
     const MONTH_NAMES_FULL  = ['January','February','March','April','May','June',
                                'July','August','September','October','November','December'];
