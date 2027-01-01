@@ -28,17 +28,21 @@
   // Someone in a seat has gone offline.
   const someoneAway = (s, online) => s.seats.some(name => name && !online.includes(name));
 
-  function boardGame({ title, hint, icon, kind, w, rows, need, gravity, marks }) {
+  /* sizes: [{ id, label, w, rows, need }], the first one is the default. */
+  function boardGame({ title, hint, icon, kind, sizes, gravity, marks }) {
+    const sizeOf = s => sizes.find(size => size.id === s.size) || sizes[0];
+
     function reset(s) {
-      s.cells = Array(w * rows).fill(null);
+      s.cells = Array(sizeOf(s).w * sizeOf(s).rows).fill(null);
       s.turn = s.starter;
       s.winner = null;
       s.line = [];
+      s.last = null;
     }
 
     function create(host) {
       // chosen: the owner picked the players, so seats are no longer first come.
-      const state = { host, seats: [host, null], starter: 0, chosen: false };
+      const state = { host, seats: [host, null], starter: 0, chosen: false, size: sizes[0].id, wins: {}, draws: 0 };
       reset(state);
       return { state, secret: null };
     }
@@ -47,7 +51,6 @@
       const s = room.state;
       switch (action.type) {
         case 'hello':
-          return true;
         case 'presence':
           return true;
         case 'bye': {
@@ -77,8 +80,14 @@
           reset(s);
           return true;
         }
+        case 'size':
+          if (from !== s.host || inProgress(s) || !sizes.some(size => size.id === action.size)) return false;
+          s.size = action.size;
+          reset(s);
+          return true;
         case 'move': {
           if (s.winner !== null || !s.seats[0] || !s.seats[1] || s.seats[s.turn] !== from) return false;
+          const { w, rows, need } = sizeOf(s);
           let index = action.cell;
           if (!Number.isInteger(index) || index < 0) return false;
           if (gravity) {
@@ -91,10 +100,18 @@
             return false;
           }
           s.cells[index] = s.turn;
+          s.last = index;
           const line = findLine(s.cells, w, rows, need, index);
-          if (line) { s.winner = s.turn; s.line = line; }
-          else if (s.cells.every(cell => cell !== null)) s.winner = 'draw';
-          else s.turn = 1 - s.turn;
+          if (line) {
+            s.winner = s.turn;
+            s.line = line;
+            s.wins[from] = (s.wins[from] || 0) + 1;
+          } else if (s.cells.every(cell => cell !== null)) {
+            s.winner = 'draw';
+            s.draws += 1;
+          } else {
+            s.turn = 1 - s.turn;
+          }
           return true;
         }
         case 'again':
@@ -107,8 +124,17 @@
       }
     }
 
+    function score(s) {
+      const names = Array.from(new Set(s.seats.filter(Boolean).concat(Object.keys(s.wins))));
+      if (!Object.keys(s.wins).length && !s.draws) return null;
+      return h('div', { class: 'games-series' },
+        names.map(name => h('span', { dir: 'auto' }, `${name}: `, h('b', null, String(s.wins[name] || 0)))),
+        s.draws ? h('span', null, 'Draws: ', h('b', null, String(s.draws))) : null);
+    }
+
     function render(ctx) {
       const { state: s, me, isHost, online } = ctx;
+      const { w } = sizeOf(s);
       const seat = s.seats.indexOf(me);
       const full = !!(s.seats[0] && s.seats[1]);
       const away = someoneAway(s, online);
@@ -125,18 +151,27 @@
 
       const cells = s.cells.map((value, i) => h('button', {
         type: 'button',
-        class: 'games-cell' + (value === null ? '' : ' p' + value) + (s.line.includes(i) ? ' is-win' : ''),
+        class: 'games-cell' + (value === null ? '' : ' p' + value) +
+          (s.line.includes(i) ? ' is-win' : '') + (s.last === i ? ' is-last' : ''),
         disabled: !myTurn || (!gravity && value !== null),
         'aria-label': `Row ${Math.floor(i / w) + 1}, column ${i % w + 1}${value === null ? '' : ', ' + s.seats[value]}`,
         onclick: () => ctx.send({ type: 'move', cell: gravity ? i % w : i })
       }, value === null ? '' : marks[value]));
+
+      const sizePicker = isHost && sizes.length > 1 && !inProgress(s)
+        ? h('div', { class: 'games-chips games-center-row' }, sizes.map(size => h('button', {
+            type: 'button', class: 'games-chip games-pickable' + (s.size === size.id ? ' is-on' : ''),
+            'aria-pressed': String(s.size === size.id), onclick: () => ctx.send({ type: 'size', size: size.id })
+          }, size.label)))
+        : null;
 
       return [
         h('div', { class: 'games-versus' }, [0, 1].map(n =>
           h('div', { class: 'games-player p' + n + (full && s.winner === null && s.turn === n ? ' is-turn' : '') },
             h('i', null, marks[n] || ''),
             h('span', { dir: 'auto' }, s.seats[n] || 'Empty seat')))),
-        h('div', { class: 'games-status', dir: 'auto' }, status),
+        score(s),
+        h('div', { class: 'games-status' + (s.winner !== null ? ' games-winner' : ''), dir: 'auto' }, status),
         isHost && (!inProgress(s) || away)
           ? G.picker({
               hint: 'Pick two players. Everyone else watches.',
@@ -145,14 +180,18 @@
               onToggle: name => ctx.send({ type: 'pick', name })
             })
           : null,
+        sizePicker,
         (!full || away) && !isHost && !s.chosen && seat < 0
           ? G.button(`Play against ${s.host}`, () => ctx.send({ type: 'sit' }), { class: 'action-btn games-btn games-btn-main' })
           : null,
-        h('div', { class: 'games-board games-board-' + kind, style: `grid-template-columns:repeat(${w},1fr)` }, cells),
+        h('div', {
+          class: `games-board games-board-${kind}` + (w > 3 && !gravity ? ' is-big' : ''),
+          style: `grid-template-columns:repeat(${w},1fr)`
+        }, cells),
         s.winner !== null && seat >= 0
           ? G.button('Play again', () => ctx.send({ type: 'again' }), { class: 'action-btn games-btn games-btn-main' })
           : null,
-        seat < 0 && (full || s.chosen) ? h('div', { class: 'games-muted' }, 'You are watching.') : null
+        seat < 0 && (full || s.chosen) ? h('div', { class: 'games-muted games-center' }, 'You are watching.') : null
       ];
     }
 
@@ -160,11 +199,16 @@
   }
 
   G.types.xo = boardGame({
-    title: 'XO', hint: 'Two players, the rest watch.', icon: 'fa-hashtag',
-    kind: 'xo', w: 3, rows: 3, need: 3, gravity: false, marks: ['X', 'O']
+    title: 'XO', hint: '3×3 or 5×5, with a running score.', icon: 'fa-hashtag', kind: 'xo',
+    sizes: [
+      { id: 3, label: '3 × 3', w: 3, rows: 3, need: 3 },
+      { id: 5, label: '5 × 5 (4 in a row)', w: 5, rows: 5, need: 4 }
+    ],
+    gravity: false, marks: ['X', 'O']
   });
   G.types.connect4 = boardGame({
-    title: 'Connect 4', hint: 'Line up four discs. Two players, the rest watch.', icon: 'fa-circle-dot',
-    kind: 'c4', w: 7, rows: 6, need: 4, gravity: true, marks: ['', '']
+    title: 'Connect 4', hint: 'Line up four discs, with a running score.', icon: 'fa-circle-dot', kind: 'c4',
+    sizes: [{ id: 7, label: '7 × 6', w: 7, rows: 6, need: 4 }],
+    gravity: true, marks: ['', '']
   });
 })();

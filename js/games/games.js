@@ -9,15 +9,38 @@
   let hosted = null;   // { id, type, state, secret } when I run a room
   let view = null;     // { id, type, state } the room on screen
   let notice = '';
+  let clock = null;    // host only: closes a timed question
 
   const root = () => document.getElementById('tab-games');
   const online = () => Array.from(new Set(room.people().map(p => p.name).concat(me)));
   const isMine = () => hosted && view && hosted.id === view.id;
 
+  // Some games close a turn by themselves after a while; the host's browser does it.
+  function schedule() {
+    clearTimeout(clock);
+    const left = hosted && G.types[hosted.type].timeLeft?.(hosted);
+    if (left !== null && left !== undefined && left !== false) {
+      clock = setTimeout(() => applyAsHost(me, { type: 'timeout' }), left);
+    }
+  }
+
+  function showState(state) {
+    view.state = state;
+    // Each browser counts down from what is left, so device clocks do not matter.
+    view.deadline = state.remaining ? Date.now() + state.remaining : null;
+  }
+
   function publish() {
-    view.state = hosted.state;
+    hosted.state.remaining = G.types[hosted.type].timeLeft?.(hosted) ?? null;
+    showState(hosted.state);
     room.send({ kind: 'state', id: hosted.id, state: hosted.state });
+    schedule();
     render();
+  }
+
+  function react(emoji) {
+    G.reactions.show(me, emoji);
+    room.send({ kind: 'react', id: view.id, from: me, emoji });
   }
 
   function applyAsHost(from, action) {
@@ -48,6 +71,7 @@
   function leaveRoom() {
     if (isMine()) {
       room.send({ kind: 'closed', id: hosted.id });
+      clearTimeout(clock);
       hosted = null;
       room.announce({ name: me, room: null });
     } else {
@@ -76,14 +100,16 @@
       else render();
     },
     onMessage(message) {
-      if (message.kind === 'action') {
+      if (message.kind === 'react') {
+        if (view && message.id === view.id) G.reactions.show(message.from, message.emoji);
+      } else if (message.kind === 'action') {
         // Remote players can never act as the host.
         if (hosted && message.id === hosted.id && message.from !== hosted.state.host) {
           applyAsHost(message.from, message.action);
         }
       } else if (view && !isMine() && message.id === view.id) {
         if (message.kind === 'closed') roomClosed();
-        else { view.state = message.state; render(); }
+        else { showState(message.state); render(); }
       }
     }
   };
@@ -125,9 +151,10 @@
       view.state
         ? game.render({
             state: view.state, me, isHost: !!isMine(), room: isMine() ? hosted : null,
-            roomId: view.id, online: online(), send, render
+            roomId: view.id, deadline: view.deadline, online: online(), send, render
           })
-        : h('div', { class: 'games-status' }, 'Joining...')
+        : h('div', { class: 'games-status' }, 'Joining...'),
+      view.state ? G.reactions.bar(react) : null
     ];
   }
 
@@ -150,7 +177,8 @@
       const next = container.querySelector(`[data-key="${key}"]`);
       if (next) {
         next.focus({ preventScroll: true });
-        next.setSelectionRange(cursor[0], cursor[1]);
+        // Selects and radios have no text cursor to restore.
+        if (typeof cursor[0] === 'number') next.setSelectionRange(cursor[0], cursor[1]);
       }
     }
   }
@@ -176,6 +204,8 @@
     else if (view) send({ type: 'bye' });
     room.disconnect();
     G.notice.reset();
+    G.reactions.stop();
+    clearTimeout(clock);
     me = hosted = view = null;
     notice = '';
     const container = root();
