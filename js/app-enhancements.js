@@ -177,6 +177,8 @@
     setTimeout(checkDueReminders, 3000);
     // Re-check every 5 minutes
     setInterval(checkDueReminders, 5 * 60 * 1000);
+    // Let other parts of the portal refresh the banner right after a reminder is marked done
+    window._refreshReminderBanner = checkDueReminders;
   }
 
   async function checkDueReminders() {

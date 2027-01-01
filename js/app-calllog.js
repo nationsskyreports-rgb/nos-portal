@@ -718,10 +718,16 @@ function _renderReminderRow(r, today) {
 
 async function markReminderDone(id) {
   try {
-    const headers = { 'apikey': SB_KEY_SCH, 'Authorization': `Bearer ${window._authToken || SB_KEY_SCH}`, 'Content-Type': 'application/json' };
-    await fetch(`${SB_URL_SCH}/rest/v1/call_reminders?id=eq.${id}`, { method: 'PATCH', headers, body: JSON.stringify({ is_done: true }) });
+    const headers = { 'apikey': SB_KEY_SCH, 'Authorization': `Bearer ${window._authToken || SB_KEY_SCH}`, 'Content-Type': 'application/json', 'Prefer': 'return=representation' };
+    const res = await fetch(`${SB_URL_SCH}/rest/v1/call_reminders?id=eq.${id}`, { method: 'PATCH', headers, body: JSON.stringify({ is_done: true }) });
+    if (!res.ok) throw new Error(await res.text());
+    const rows = await res.json().catch(() => []);
+    // PATCH returns 200 with no rows when nothing was updated (e.g. blocked by access rules)
+    if (!Array.isArray(rows) || !rows.length) throw new Error('Reminder was not updated. Please try again.');
+    closeReminderNotification(id);
     showToast('✅', 'Done!', 'Reminder marked as complete', 'success', 3000);
     loadMyReminders();
+    refreshReminderAlerts();
   } catch(e) { showToast('❌', 'Error', e.message, 'error', 4000); }
 }
 
@@ -2035,6 +2041,36 @@ function showEditError(msg, fieldId) {
    ═══════════════════════════════════════════════════ */
 let _reminderCheckInterval = null;
 let _notifiedReminderIds   = new Set(JSON.parse(localStorage.getItem('nos_notified_reminders') || '[]'));
+const _openReminderNotifs  = new Map(); // reminder id -> desktop Notification
+
+// Re-read ids notified by other open tabs, so the same reminder is not announced twice
+function _syncNotifiedReminderIds() {
+  try {
+    JSON.parse(localStorage.getItem('nos_notified_reminders') || '[]')
+      .forEach(id => _notifiedReminderIds.add(id));
+  } catch(e) { /* ignore bad data */ }
+}
+
+function closeReminderNotification(id) {
+  const n = _openReminderNotifs.get(id);
+  if (n) { try { n.close(); } catch(e) {} }
+  _openReminderNotifs.delete(id);
+}
+
+// Close desktop notifications for reminders that are no longer pending (done or deleted)
+function _closeStaleReminderNotifications(pendingIds) {
+  [..._openReminderNotifs.keys()].forEach(id => {
+    if (!pendingIds.has(id)) closeReminderNotification(id);
+  });
+}
+
+// Re-run every reminder alert right away (badge, banner, dashboard count)
+function refreshReminderAlerts() {
+  checkDueReminders();
+  if (typeof window._refreshReminderBanner === 'function') window._refreshReminderBanner();
+  if (typeof loadAgentDashboard === 'function') loadAgentDashboard();
+}
+window.refreshReminderAlerts = refreshReminderAlerts;
 
 function initReminderAutoCheck() {
   // Request browser notification permission
@@ -2062,8 +2098,10 @@ async function checkDueReminders() {
       `${SB_URL_SCH}/rest/v1/call_reminders?agent_name=eq.${encodeURIComponent(agent)}&is_done=eq.false&reminder_date=lte.${today}&order=reminder_date,reminder_time`,
       { headers }
     );
+    if (!res.ok) return;
     const reminders = await res.json() || [];
-    if (!reminders.length) return;
+    _closeStaleReminderNotifications(new Set(reminders.map(r => r.id)));
+    if (!reminders.length) { updateReminderBadge(0); return; }
 
     // Filter to ones that are due now (overdue dates, or today with time <= now)
     const due = reminders.filter(r => {
@@ -2072,9 +2110,10 @@ async function checkDueReminders() {
       return r.reminder_time.substring(0, 5) <= curTime;  // today, time passed
     });
 
-    if (!due.length) return;
+    if (!due.length) { updateReminderBadge(0); return; }
 
     // Show notifications for new ones only
+    _syncNotifiedReminderIds();
     due.forEach(r => {
       if (_notifiedReminderIds.has(r.id)) return;
       _notifiedReminderIds.add(r.id);
@@ -2101,12 +2140,14 @@ async function checkDueReminders() {
             requireInteraction: true,
           });
           n.onclick = () => { window.focus(); n.close(); };
+          n.onclose = () => { if (_openReminderNotifs.get(r.id) === n) _openReminderNotifs.delete(r.id); };
+          _openReminderNotifs.set(r.id, n);
         } catch(e) { /* mobile Safari doesn't support new Notification() */ }
       }
     });
 
     // Save notified IDs to localStorage (keep only last 200)
-    const arr = [..._notifiedReminderIds].slice(-200);
+    const arr = [..._notifiedReminderIds].slice(-500);
     localStorage.setItem('nos_notified_reminders', JSON.stringify(arr));
 
     // Update reminder badge if exists
